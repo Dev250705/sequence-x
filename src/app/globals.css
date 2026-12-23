@@ -1,26 +1,241 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Tabletop felt palette (customizable via data-table-theme / inline style) */
+  --table-felt: #123d30;
+  --table-felt-light: #174c3c;
+  --table-felt-deep: #0b261e;
+  --table-bezel: #0d2b22;
+  --table-bar: #0a231b;
+
+  /* On-felt surfaces */
+  --felt-surface: rgba(0, 0, 0, 0.2);
+  --felt-surface-strong: rgba(0, 0, 0, 0.32);
+  --felt-border: rgba(255, 255, 255, 0.12);
+  --felt-border-strong: rgba(255, 255, 255, 0.22);
+
+  /* Ink on dark felt */
+  --ink-on-felt: #f4f6f3;
+  --ink-on-felt-muted: rgba(244, 246, 243, 0.68);
+  --ink-on-felt-subtle: rgba(244, 246, 243, 0.48);
+
+  /* Warm cream paper modal surface */
+  --paper: #f7f6f1;
+  --paper-subtle: #eeede6;
+  --paper-border: #dcddd5;
+  --ink-on-paper: #16231e;
+  --ink-on-paper-muted: #56635e;
+
+  /* Single restrained warm brass accent */
+  --accent: #e5be5c;
+  --accent-hover: #eccd78;
+  --accent-ink: #13211b;
+  --accent-soft: rgba(229, 190, 92, 0.16);
+  --accent-ring: rgba(229, 190, 92, 0.45);
+
+  /* Semantic team chip colors */
+  --chip-blue: #1d5fd6;
+  --chip-green: #14965a;
+  --chip-red: #d63838;
+
+  /* Card colors */
+  --card-ink-black: #16181a;
+  --card-ink-red: #cf2323;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-felt: var(--table-felt);
+  --color-felt-deep: var(--table-felt-deep);
+  --color-felt-bezel: var(--table-bezel);
+  --color-felt-bar: var(--table-bar);
+  --color-paper: var(--paper);
+  --color-paper-subtle: var(--paper-subtle);
+  --color-paper-border: var(--paper-border);
+  --color-ink-paper: var(--ink-on-paper);
+  --color-ink-paper-muted: var(--ink-on-paper-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-chip-blue: var(--chip-blue);
+  --color-chip-green: var(--chip-green);
+  --color-chip-red: var(--chip-red);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Crisp felt surface with very subtle radial vignette */
+.felt-canvas {
+  background-color: var(--table-felt);
+  background-image: radial-gradient(
+    ellipse 85% 70% at 50% 35%,
+    var(--table-felt-light) 0%,
+    var(--table-felt) 58%,
+    var(--table-felt-deep) 100%
+  );
+}
+
+/* Subtle custom scrollbars matching the tabletop aesthetic */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.felt-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.felt-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.felt-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+.felt-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.paper-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.paper-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.paper-scroll::-webkit-scrollbar-thumb {
+  background: rgba(22, 35, 30, 0.18);
+  border-radius: 9999px;
+}
+
+/* Keyboard focus clarity */
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Clean, purposeful micro-animations */
+@keyframes sx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes sx-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sx-chip-drop {
+  0% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sx-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.8);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(-18px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-180px) scale(1);
+  }
+}
+
+@keyframes sx-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-fade-in {
+  animation: sx-fade-in 0.22s ease-out both;
+}
+
+.animate-modal-in {
+  animation: sx-modal-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chip-drop {
+  animation: sx-chip-drop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-float-up {
+  animation: sx-float-up 2s ease-out forwards;
+}
+
+.animate-toast-in {
+  animation: sx-toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Last move highlight halo matching play-sequence.com */
+.sx-last-move {
+  box-shadow: 0 0 0 2.5px var(--accent), 0 0 18px 2px rgba(229, 190, 92, 0.55);
+  z-index: 15;
+}
+
+.sx-target-place {
+  box-shadow: 0 0 0 2.5px var(--accent), 0 0 14px 1px rgba(229, 190, 92, 0.5);
+  z-index: 14;
+}
+
+.sx-target-remove {
+  box-shadow: 0 0 0 2.5px #ef4444, 0 0 14px 1px rgba(239, 68, 68, 0.45);
+  z-index: 14;
+}
+
+.sx-target-hint {
+  box-shadow: 0 0 0 2px #34d399, 0 0 12px 1px rgba(52, 211, 153, 0.42);
+  z-index: 13;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
