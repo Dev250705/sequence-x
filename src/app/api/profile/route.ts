@@ -59,7 +59,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   }
 
-  const existing = findUserById(userId);
+  const existing = await findUserById(userId);
   if (!existing) {
     return NextResponse.json({ error: "Account not found." }, { status: 404 });
   }
@@ -73,7 +73,7 @@ export async function PATCH(request: NextRequest) {
     let dailyRewardCoins: number | undefined;
     let dailyUnlockedBoard: string | undefined;
 
-    const updated = updateUser(userId, (u) => {
+    const updated = await updateUser(userId, (u) => {
       // Automatically reset daily task progress & claims every new IST day
       const currentIstDay = getTodayUtcKey();
       if (u.lastTaskResetDate !== currentIstDay) {

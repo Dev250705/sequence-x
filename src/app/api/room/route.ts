@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Card, Cell, Player, ReactionMessage, RoomState } from "@/types/game";
+import { getMongoDb } from "@/lib/server/mongo";
 
 export const dynamic = "force-dynamic";
 
@@ -11,39 +12,65 @@ const ROOM_CODE_RE = /^[A-Z0-9]{4,10}$/;
 interface InternalRoom extends RoomState {
   hostToken: string;
   updatedAt: number;
+  expiresAt?: Date;
 }
 
 const globalRef = global as unknown as { rooms?: Map<string, InternalRoom> };
 if (!globalRef.rooms) {
   globalRef.rooms = new Map();
 }
-const rooms = globalRef.rooms;
+const memoryRooms = globalRef.rooms;
 
-function pruneStaleRooms() {
+function pruneMemoryRooms() {
   const now = Date.now();
-  for (const [code, room] of rooms.entries()) {
+  for (const [code, room] of memoryRooms.entries()) {
     if (now - room.updatedAt > ROOM_TTL_MS) {
-      rooms.delete(code);
+      memoryRooms.delete(code);
     }
   }
-  if (rooms.size > MAX_ROOMS) {
-    const oldest = [...rooms.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt);
-    const excess = rooms.size - MAX_ROOMS;
+  if (memoryRooms.size > MAX_ROOMS) {
+    const oldest = [...memoryRooms.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt);
+    const excess = memoryRooms.size - MAX_ROOMS;
     for (let i = 0; i < excess; i++) {
-      rooms.delete(oldest[i][0]);
+      memoryRooms.delete(oldest[i][0]);
     }
   }
 }
 
+async function readRoom(roomCode: string): Promise<InternalRoom | null> {
+  const db = await getMongoDb();
+  if (db) {
+    const doc = await db
+      .collection<InternalRoom>("rooms")
+      .findOne({ roomCode }, { projection: { _id: 0 } });
+    return doc || null;
+  }
+  pruneMemoryRooms();
+  return memoryRooms.get(roomCode) || null;
+}
+
+async function saveRoom(room: InternalRoom): Promise<void> {
+  room.updatedAt = Date.now();
+  room.expiresAt = new Date(room.updatedAt + ROOM_TTL_MS);
+  const db = await getMongoDb();
+  if (db) {
+    await db
+      .collection<InternalRoom>("rooms")
+      .replaceOne({ roomCode: room.roomCode }, room, { upsert: true });
+    return;
+  }
+  memoryRooms.set(room.roomCode, room);
+}
+
 function toPublicRoom(room: InternalRoom): RoomState {
-  const { hostToken: _ht, updatedAt: _ua, ...safe } = room;
+  const { hostToken: _ht, updatedAt: _ua, expiresAt: _ex, ...safe } = room;
   void _ht;
   void _ua;
+  void _ex;
   return safe;
 }
 
 export async function GET(request: NextRequest) {
-  pruneStaleRooms();
   const { searchParams } = new URL(request.url);
   const roomCode = (searchParams.get("roomCode") || "").trim().toUpperCase();
 
@@ -51,7 +78,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid roomCode" }, { status: 400 });
   }
 
-  const room = rooms.get(roomCode);
+  const room = await readRoom(roomCode);
   if (!room) {
     return NextResponse.json({ error: "Room not found" }, { status: 404 });
   }
@@ -79,7 +106,6 @@ interface RoomActionPayload {
 }
 
 export async function POST(request: NextRequest) {
-  pruneStaleRooms();
   try {
     const body = (await request.json()) as RoomActionPayload;
     const action = body.action;
@@ -104,12 +130,13 @@ export async function POST(request: NextRequest) {
         version: 1,
         hostToken,
         updatedAt: Date.now(),
+        expiresAt: new Date(Date.now() + ROOM_TTL_MS),
       };
-      rooms.set(roomCode, newRoom);
+      await saveRoom(newRoom);
       return NextResponse.json({ ...toPublicRoom(newRoom), hostToken });
     }
 
-    const room = rooms.get(roomCode);
+    const room = await readRoom(roomCode);
     if (!room) {
       return NextResponse.json({ error: "Room not found" }, { status: 404 });
     }
@@ -145,7 +172,7 @@ export async function POST(request: NextRequest) {
 
       room.playersList.push({ name: finalName, type: "human" });
       room.version++;
-      room.updatedAt = Date.now();
+      await saveRoom(room);
 
       return NextResponse.json({
         ...toPublicRoom(room),
@@ -161,7 +188,7 @@ export async function POST(request: NextRequest) {
       ) {
         room.playersList.push({ name: botName, type: "ai" });
         room.version++;
-        room.updatedAt = Date.now();
+        await saveRoom(room);
       }
       return NextResponse.json(toPublicRoom(room));
     }
@@ -171,7 +198,7 @@ export async function POST(request: NextRequest) {
       if (target && target !== room.hostName) {
         room.playersList = room.playersList.filter((p) => p.name !== target);
         room.version++;
-        room.updatedAt = Date.now();
+        await saveRoom(room);
       }
       return NextResponse.json(toPublicRoom(room));
     }
@@ -184,7 +211,7 @@ export async function POST(request: NextRequest) {
         room.selectedBet = Math.max(0, Math.min(10000, Math.floor(body.selectedBet)));
       }
       room.version++;
-      room.updatedAt = Date.now();
+      await saveRoom(room);
       return NextResponse.json(toPublicRoom(room));
     }
 
@@ -202,7 +229,7 @@ export async function POST(request: NextRequest) {
       room.winningCoordinates = [];
       room.turnExpiresAt = Date.now() + 45000;
       room.version++;
-      room.updatedAt = Date.now();
+      await saveRoom(room);
       return NextResponse.json(toPublicRoom(room));
     }
 
@@ -225,7 +252,7 @@ export async function POST(request: NextRequest) {
         room.status = "ended";
       }
       room.version++;
-      room.updatedAt = Date.now();
+      await saveRoom(room);
       return NextResponse.json(toPublicRoom(room));
     }
 
@@ -239,7 +266,7 @@ export async function POST(request: NextRequest) {
         };
       }
       room.version++;
-      room.updatedAt = Date.now();
+      await saveRoom(room);
       return NextResponse.json(toPublicRoom(room));
     }
 

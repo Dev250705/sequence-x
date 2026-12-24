@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const user = findOrCreateGoogleUser({
+    const user = await findOrCreateGoogleUser({
       googleSub: info.sub,
       email: info.email,
       name: info.name,
