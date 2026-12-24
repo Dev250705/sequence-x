@@ -68,6 +68,7 @@ export interface RoomState {
   currentPlayerIndex?: number;
   winnerId?: string | null;
   winningCoordinates?: [number, number][];
+  lastMoveCoord?: [number, number] | null;
   drawDeck?: Card[];
   discardPile?: Card[];
   turnExpiresAt?: number;

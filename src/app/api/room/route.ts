@@ -83,7 +83,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Room not found" }, { status: 404 });
   }
 
-  return NextResponse.json(toPublicRoom(room));
+  return NextResponse.json(toPublicRoom(room), {
+    headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+  });
 }
 
 interface RoomActionPayload {
@@ -100,6 +102,7 @@ interface RoomActionPayload {
   currentPlayerIndex?: number;
   winnerId?: string | null;
   winningCoordinates?: [number, number][];
+  lastMoveCoord?: [number, number] | null;
   drawDeck?: Card[];
   discardPile?: Card[];
   reaction?: ReactionMessage;
@@ -227,6 +230,7 @@ export async function POST(request: NextRequest) {
       room.currentPlayerIndex = 0;
       room.winnerId = null;
       room.winningCoordinates = [];
+      room.lastMoveCoord = null;
       room.turnExpiresAt = Date.now() + 45000;
       room.version++;
       await saveRoom(room);
@@ -245,6 +249,7 @@ export async function POST(request: NextRequest) {
       room.currentPlayerIndex = body.currentPlayerIndex;
       room.winnerId = body.winnerId;
       room.winningCoordinates = body.winningCoordinates || [];
+      room.lastMoveCoord = body.lastMoveCoord ?? null;
       room.drawDeck = body.drawDeck;
       room.discardPile = body.discardPile;
       room.turnExpiresAt = Date.now() + 45000;

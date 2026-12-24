@@ -304,33 +304,66 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [localPlayerName, setLocalPlayerName] = useState<string | null>(null);
   const [latestReaction, setLatestReaction] = useState<ReactionMessage | null>(null);
+  const lastRoomVersionRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
+  const roomStateRef = useRef({
+    currentPlayerIndex,
+    players,
+    localPlayerName,
+    profile,
+    turnTimerSeconds,
+  });
+  useEffect(() => {
+    roomStateRef.current = {
+      currentPlayerIndex,
+      players,
+      localPlayerName,
+      profile,
+      turnTimerSeconds,
+    };
+  }, [currentPlayerIndex, players, localPlayerName, profile, turnTimerSeconds]);
 
   const syncStateToRoom = useCallback(
-    (
+    async (
       nextBoard: Cell[][],
       nextPlayers: Player[],
       nextPlayerIdx: number,
       nextWinner: string | null,
       nextCoords: [number, number][],
       nextDeck: Card[],
-      nextDiscards: Card[]
+      nextDiscards: Card[],
+      nextLastMoveCoord?: [number, number] | null
     ) => {
       if (!roomCode) return;
-      fetch("/api/room", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "sync_move",
-          roomCode,
-          board: nextBoard,
-          players: nextPlayers,
-          currentPlayerIndex: nextPlayerIdx,
-          winnerId: nextWinner,
-          winningCoordinates: nextCoords,
-          drawDeck: nextDeck,
-          discardPile: nextDiscards,
-        }),
-      }).catch(() => {});
+      syncInFlightRef.current = true;
+      try {
+        const res = await fetch("/api/room", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "sync_move",
+            roomCode,
+            board: nextBoard,
+            players: nextPlayers,
+            currentPlayerIndex: nextPlayerIdx,
+            winnerId: nextWinner,
+            winningCoordinates: nextCoords,
+            lastMoveCoord: nextLastMoveCoord ?? null,
+            drawDeck: nextDeck,
+            discardPile: nextDiscards,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as RoomState;
+          if (typeof data.version === "number") {
+            lastRoomVersionRef.current = Math.max(lastRoomVersionRef.current, data.version);
+          }
+        }
+      } catch {
+        // Silent network retry on next poll/move
+      } finally {
+        syncInFlightRef.current = false;
+      }
     },
     [roomCode]
   );
@@ -365,7 +398,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       >
     ) => {
       hasRecorded.current = false;
-      const nextTimer = extraOptions?.turnTimerSeconds ?? DEFAULT_TIMER_SECONDS;
+      const nextTimer =
+        extraOptions?.turnTimerSeconds && extraOptions.turnTimerSeconds > 0
+          ? extraOptions.turnTimerSeconds
+          : DEFAULT_TIMER_SECONDS;
       const nextBoardMode = extraOptions?.boardMode ?? "classic";
       const nextLinesToWin: LinesToWinOption = extraOptions?.linesToWin ?? "classic";
       const preferredColor: ChipColor = extraOptions?.playerColor ?? "blue";
@@ -378,6 +414,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       setTurnTimerSeconds(nextTimer);
 
       const rCode = roomCodeVal || null;
+      lastRoomVersionRef.current = 0;
+      syncInFlightRef.current = false;
       setRoomCode(rCode);
       setLocalPlayerName(guestAssignedName || null);
       setGameMode(rCode ? "multiplayer" : "singleplayer");
@@ -640,7 +678,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         winner,
         allWinningCoords,
         finalDeck,
-        finalDiscards
+        finalDiscards,
+        moveCoord
       );
     },
     [activePlayer, board, currentPlayerIndex, players, turnTimerSeconds, linesToWinOption, syncStateToRoom]
@@ -1014,7 +1053,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined" &&
       sessionStorage.getItem("sequence_x_match_origin") === "quick";
     const delayMs = isQuickMatch
-      ? 900 + Math.floor(Math.random() * 1150)
+      ? 2400 + Math.floor(Math.random() * 1400)
       : 750 + Math.floor(Math.random() * 450);
 
     const aiTimeout = setTimeout(() => {
@@ -1034,19 +1073,24 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(aiTimeout);
   }, [status, activePlayer, roomCode, players, localPlayerName, profile, executeAITurn]);
 
-  // Poll online room state
+  // Poll online room state at high frequency without resetting interval on every turn
   useEffect(() => {
     if (!roomCode) return;
+    let cancelled = false;
+    let pollInFlight = false;
 
-    const interval = setInterval(async () => {
+    const pollRoom = async () => {
+      if (cancelled || pollInFlight || syncInFlightRef.current) return;
+      pollInFlight = true;
       try {
-        const myName = localPlayerName || profile?.username || "Guest";
-        const current = players[currentPlayerIndex];
-        const isMyTurn = current?.name === myName;
-        const isHost = players[0]?.name === myName;
+        const { localPlayerName: lName, profile: prof, turnTimerSeconds: timerSec } =
+          roomStateRef.current;
+        const myName = lName || prof?.username || "Guest";
 
-        const res = await fetch(`/api/room?roomCode=${roomCode}&t=${Date.now()}`);
-        if (!res.ok) return;
+        const res = await fetch(`/api/room?roomCode=${roomCode}&t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled || syncInFlightRef.current) return;
         const data = (await res.json()) as RoomState;
 
         if (data.latestReaction && data.latestReaction.sender !== myName) {
@@ -1055,8 +1099,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
-        const skipSync = isMyTurn || (current?.type === "ai" && isHost);
-        if (!skipSync && (data.status === "playing" || data.status === "ended")) {
+        const isNewerVersion =
+          typeof data.version === "number" && data.version > lastRoomVersionRef.current;
+
+        if (isNewerVersion && (data.status === "playing" || data.status === "ended")) {
+          lastRoomVersionRef.current = data.version;
           if (data.board) setBoard(data.board);
           if (data.players) setPlayers(data.players);
           if (typeof data.currentPlayerIndex === "number") {
@@ -1064,20 +1111,31 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           }
           if (data.winnerId !== undefined) setWinnerId(data.winnerId);
           setWinningCoordinates(data.winningCoordinates || []);
+          if (data.lastMoveCoord !== undefined) setLastMoveCoord(data.lastMoveCoord);
           if (data.drawDeck) setDrawDeck(data.drawDeck);
           if (data.discardPile) setDiscardPile(data.discardPile);
-          if (data.turnExpiresAt && turnTimerSeconds > 0) {
+          if (data.turnExpiresAt && timerSec > 0) {
             setTimeLeft(Math.max(0, Math.ceil((data.turnExpiresAt - Date.now()) / 1000)));
           }
           setStatus(data.status === "ended" ? "ended" : "playing");
         }
       } catch {
         // Silent polling retry
+      } finally {
+        pollInFlight = false;
       }
-    }, 1500);
+    };
 
-    return () => clearInterval(interval);
-  }, [roomCode, currentPlayerIndex, players, profile, localPlayerName, turnTimerSeconds]);
+    void pollRoom();
+    const interval = setInterval(() => {
+      void pollRoom();
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [roomCode]);
 
   // Record stats & history once on match end (server-saved for accounts, memory-only for guests)
   useEffect(() => {

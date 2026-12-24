@@ -211,8 +211,8 @@ a:focus-visible {
 
 /* Last move highlight halo matching play-sequence.com */
 .sx-last-move {
-  box-shadow: 0 0 0 2.5px var(--accent), 0 0 18px 2px rgba(229, 190, 92, 0.55);
-  z-index: 15;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72), 0 0 10px 1px rgba(255, 255, 255, 0.24);
+  z-index: 12;
 }
 
 .sx-target-place {

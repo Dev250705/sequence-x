@@ -582,13 +582,13 @@ export default function GameBoardScreen() {
               </span>
               {status === "playing" && turnTimerSeconds > 0 && (
                 <span
-                  className={`inline-flex items-center gap-1 font-mono tabular-nums text-[11px] pl-1.5 border-l ${
+                  className={`inline-flex items-center gap-1 font-mono tabular-nums text-xs font-bold pl-2 border-l ${
                     isMyTurn
                       ? "border-[#13211B]/25 text-[#13211B]"
-                      : "border-white/15 text-white/75"
-                  } ${timeLeft <= 10 ? "font-bold text-[#B91C1C]" : ""}`}
+                      : "border-white/20 text-white"
+                  } ${timeLeft <= 10 ? "!text-[#DC2626] animate-pulse" : ""}`}
                 >
-                  <Clock className="w-3 h-3" />
+                  <Clock className="w-3.5 h-3.5" />
                   {timeLeft}s
                 </span>
               )}
@@ -667,12 +667,13 @@ export default function GameBoardScreen() {
                     lastMoveCoord[1] === cIdx;
                   const isLockedSeq = winningKeySet.has(key);
 
+                  const showLastMove = !hasActiveSelection && isLastMove;
+
                   // Focus-by-dimming when a card is selected
                   const shouldDim =
                     hasActiveSelection &&
                     !isPlaceTarget &&
                     !isRemoveTarget &&
-                    !isLastMove &&
                     !isHint;
 
                   return (
@@ -688,7 +689,7 @@ export default function GameBoardScreen() {
                             }`
                       }
                       style={
-                        !isPlaceTarget && !isRemoveTarget && !isLastMove && !isHint
+                        !isPlaceTarget && !isRemoveTarget && !showLastMove && !isHint
                           ? { borderColor: activeBoardStyle.tileBorder }
                           : undefined
                       }
@@ -697,7 +698,7 @@ export default function GameBoardScreen() {
                           ? "sx-target-place cursor-pointer scale-[1.03]"
                           : isRemoveTarget
                             ? "sx-target-remove cursor-pointer scale-[1.03]"
-                            : isLastMove
+                            : showLastMove
                               ? "sx-last-move"
                               : isHint
                                 ? "sx-target-hint cursor-pointer"
@@ -800,11 +801,25 @@ export default function GameBoardScreen() {
 
           {/* 2. Players & Sequence Progress Card */}
           <div className="rounded-2xl bg-[var(--felt-surface)] border border-white/10 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">Players</h2>
-              <span className="text-xs text-white/60 capitalize">
-                {boardMode} · {turnTimerSeconds > 0 ? `${turnTimerSeconds} s` : "no timer"}
-              </span>
+              <div className="flex items-center gap-2">
+                {status === "playing" && turnTimerSeconds > 0 && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-mono font-bold tabular-nums border ${
+                      timeLeft <= 10
+                        ? "bg-red-500/20 border-red-400/50 text-red-300 animate-pulse"
+                        : "bg-black/25 border-white/15 text-[#E5BE5C]"
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    {timeLeft}s
+                  </span>
+                )}
+                <span className="text-xs text-white/60 capitalize">
+                  {boardMode} · {turnTimerSeconds > 0 ? `${turnTimerSeconds}s` : "45s"}
+                </span>
+              </div>
             </div>
 
             {/* Sequence score slots per team */}
